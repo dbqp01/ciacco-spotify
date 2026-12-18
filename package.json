@@ -1,0 +1,18 @@
+{
+  "name": "ciacco-spotify-plugin",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@ciacco/provider-kit": "file:../ciacco-provider-kit"
+  },
+  "scripts": {
+    "start": "node src/server.mjs",
+    "check": "node --check src/server.mjs && node --check src/spotify.mjs",
+    "test": "node --test"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "id": "spotify",
+  "name": "Spotify (comunitario)",
+  "version": "0.0.1",
+  "apiVersion": 1,
+  "runtime": "http",
+  "endpoint": "http://127.0.0.1:7400",
+  "capabilities": ["health", "search", "auth"],
+  "lossless": false,
+  "allowedDomains": [
+    "api.spotify.com",
+    "accounts.spotify.com"
+  ],
+  "allowLocalhost": true,
+  "configSchema": [],
+  "description": "Primera iteración comunitaria de Spotify. Catálogo e importación de biblioteca mediante Spotify Web API/OAuth PKCE (Free o Premium). Audio completo con dos modos: Free mediante coincidencia etiquetada en YouTube o Premium nativo con librespot.",
+  "author": "Comunidad de Ciacco",
+  "license": "MIT",
+  "accentColor": "#1DB954",
+  "defaultEnabled": false
+}

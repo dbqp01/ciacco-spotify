@@ -1,0 +1,6 @@
+node_modules/
+dist/
+sidecar.json
+config.json
+auth.json
+*.tmp
