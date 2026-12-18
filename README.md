@@ -7,8 +7,9 @@ el audio completo tiene dos modos separados (Free compatible y Premium nativo).
 ## Estado de la primera iteración
 
 - Node 22+, sin dependencias de ejecución.
-- `GET /v1/health` y `GET /v1/search` (`track`, `album`, `artist`, `playlist`,
-  `all`) usando client credentials de una aplicación de Spotify.
+- `GET /v1/health`, `GET /v1/search` y OAuth PKCE con callback loopback para
+  importar Me gusta, playlists y artistas seguidos. El catálogo anónimo usa
+  client credentials; la cuenta Free puede autorizar la importación.
 - No guarda URLs de audio ni usa previews.
 - La UI puede instalar este plugin como HTTP local; el campo de audio todavía
   devuelve `501 not_implemented` hasta integrar el motor.
@@ -17,9 +18,15 @@ Para arrancarlo:
 
 ```powershell
 $env:SPOTIFY_CLIENT_ID = "..."
-$env:SPOTIFY_CLIENT_SECRET = "..."
+$env:SPOTIFY_CLIENT_SECRET = "..." # opcional si sólo vas a usar OAuth/importación
 npm start
 ```
+
+También puedes pegar el Client ID en **Configurar → Client ID de tu app de
+Spotify for Developers** y pulsar **Conectar cuenta**; la importación usa OAuth
+PKCE y no necesita Client Secret. Para búsqueda anónima sin cuenta sí se
+necesita Client Secret o una sesión OAuth válida. El callback debe estar
+registrado en la app de Spotify como `http://127.0.0.1:8888/callback`.
 
 La aplicación se registra gratis en Spotify for Developers; las credenciales
 se leen del entorno y no se escriben en el repo.
@@ -98,9 +105,9 @@ lugar de volver a una preview.
 ## Plan de iteraciones
 
 1. Catálogo Web API, health y pruebas de contrato.
-2. **Prioridad:** OAuth PKCE con navegador del sistema, sin cookies manuales, e
-   importación de Me gusta, playlists, álbumes y artistas seguidos. Debe
-   funcionar con cuenta Free.
+2. OAuth PKCE con navegador del sistema, sin cookies manuales, e importación de
+   Me gusta, playlists, álbumes y artistas seguidos. Debe funcionar con cuenta
+   Free.
 3. Probe de librespot en un proceso aislado: versión, login Premium, prueba de
    clave de audio y detección de `audio key error 0 1`.
 4. Modo `free`: búsqueda/coincidencia en YouTube o YouTube Music, proxy local

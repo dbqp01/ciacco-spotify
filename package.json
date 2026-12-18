@@ -12,7 +12,7 @@
   },
   "scripts": {
     "start": "node src/server.mjs",
-    "check": "node --check src/server.mjs && node --check src/spotify.mjs",
+    "check": "node --check src/server.mjs && node --check src/spotify.mjs && node --check src/oauth.mjs",
     "test": "node --test"
   }
 }

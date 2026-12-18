@@ -1,3 +1,10 @@
+import {
+  clearSpotifyAuth,
+  loadSpotifyAuth,
+  refreshSpotifyAuth,
+  saveSpotifyAuth,
+} from "./oauth.mjs";
+
 const TOKEN_URL = "https://accounts.spotify.com/api/token";
 const API_BASE = "https://api.spotify.com/v1";
 const USER_AGENT = "Ciacco-Spotify-Sidecar/0.0.1";
@@ -16,6 +23,10 @@ export class SpotifyError extends Error {
 
 function invalid(message) {
   return new SpotifyError(400, "invalid_argument", message);
+}
+
+function authRequired(message = "Conecta una cuenta Spotify para importar tu biblioteca.") {
+  return new SpotifyError(401, "auth_required", message);
 }
 
 function requiredId(value, kind = "recurso") {
@@ -135,19 +146,51 @@ export class SpotifyClient {
   constructor(options = {}) {
     this.fetch = options.fetch || globalThis.fetch;
     this.env = options.env || process.env;
+    this.dataDir = options.dataDir;
     this.token = null;
     this.tokenExpiresAt = 0;
+    this.clientIdOverride = null;
+  }
+
+  clientId() {
+    return (
+      this.clientIdOverride ||
+      this.env.SPOTIFY_CLIENT_ID?.trim() ||
+      ""
+    );
   }
 
   configured() {
     return Boolean(
-      this.env.SPOTIFY_CLIENT_ID?.trim() &&
-        this.env.SPOTIFY_CLIENT_SECRET?.trim(),
+      this.clientId() &&
+        (this.env.SPOTIFY_CLIENT_SECRET?.trim() ||
+          this.hasUserAuth()),
     );
   }
 
+  hasUserAuth() {
+    return Boolean(this.dataDir && loadSpotifyAuth(this.dataDir)?.accessToken);
+  }
+
+  async userToken() {
+    const auth = this.dataDir ? loadSpotifyAuth(this.dataDir) : null;
+    if (!auth?.accessToken) throw authRequired();
+    if (Number(auth.expiresAt || 0) > Date.now() + 60_000) {
+      return auth.accessToken;
+    }
+    const clientId = this.clientId();
+    if (!clientId) throw authRequired("Falta SPOTIFY_CLIENT_ID para renovar la sesión.");
+    const refreshed = await refreshSpotifyAuth(clientId, auth);
+    if (!refreshed) {
+      clearSpotifyAuth(this.dataDir);
+      throw authRequired("La sesión de Spotify caducó. Vuelve a conectar la cuenta.");
+    }
+    saveSpotifyAuth(this.dataDir, refreshed);
+    return refreshed.accessToken;
+  }
+
   async appToken() {
-    if (!this.configured()) {
+    if (!this.clientId() || !this.env.SPOTIFY_CLIENT_SECRET?.trim()) {
       throw new SpotifyError(
         503,
         "not_configured",
@@ -156,7 +199,7 @@ export class SpotifyClient {
     }
     if (this.token && this.tokenExpiresAt > Date.now() + 60_000) return this.token;
     const basic = Buffer.from(
-      `${this.env.SPOTIFY_CLIENT_ID.trim()}:${this.env.SPOTIFY_CLIENT_SECRET.trim()}`,
+      `${this.clientId()}:${this.env.SPOTIFY_CLIENT_SECRET.trim()}`,
     ).toString("base64");
     const response = await this.fetch(TOKEN_URL, {
       method: "POST",
@@ -178,8 +221,12 @@ export class SpotifyClient {
     return this.token;
   }
 
-  async api(path, params = {}) {
-    const token = await this.appToken();
+  async api(path, params = {}, options = {}) {
+    const token = options.user
+      ? await this.userToken()
+      : options.preferUser && this.hasUserAuth()
+        ? await this.userToken()
+        : await this.appToken();
     const url = new URL(`${API_BASE}/${String(path).replace(/^\/+/, "")}`);
     for (const [key, value] of Object.entries(params)) {
       if (value !== undefined && value !== null) url.searchParams.set(key, String(value));
@@ -216,13 +263,17 @@ export class SpotifyClient {
       : kind === "track"
         ? "track"
         : kind;
-    const data = await this.api("search", {
-      q: query,
-      type: types,
-      limit: PAGE_SIZE,
-      offset,
-      market: this.env.SPOTIFY_MARKET?.trim() || "US",
-    });
+    const data = await this.api(
+      "search",
+      {
+        q: query,
+        type: types,
+        limit: PAGE_SIZE,
+        offset,
+        market: this.env.SPOTIFY_MARKET?.trim() || "US",
+      },
+      { preferUser: true },
+    );
     const map = { track: mapTrack, album: mapAlbum, artist: mapArtist, playlist: mapPlaylist };
     const groups = {
       track: data.tracks,
@@ -239,5 +290,120 @@ export class SpotifyClient {
       if (Number(group?.total || 0) > offset + PAGE_SIZE) nextPage = page + 1;
     }
     return nextPage ? { items, nextPage } : { items };
+  }
+
+  async getLikes(pageValue) {
+    const page = pageNumber(pageValue);
+    const offset = page * 50;
+    const data = await this.api("me/tracks", { limit: 50, offset }, { user: true });
+    const tracks = (data.items || [])
+      .map((item) => mapTrack(item?.track))
+      .filter(Boolean);
+    const response = { tracks };
+    if (data.next) response.nextPage = page + 1;
+    return response;
+  }
+
+  async listUserPlaylists(pageValue) {
+    const page = pageNumber(pageValue);
+    const offset = page * 50;
+    const data = await this.api("me/playlists", { limit: 50, offset }, { user: true });
+    const playlists = (data.items || []).map(mapPlaylist).filter(Boolean);
+    const response = { playlists };
+    if (data.next) response.nextPage = page + 1;
+    return response;
+  }
+
+  async getSubscriptions(pageValue) {
+    const page = pageNumber(pageValue);
+    let after = null;
+    let group = null;
+    for (let current = 0; current <= page; current += 1) {
+      const data = await this.api(
+        "me/following",
+        {
+          type: "artist",
+          limit: 50,
+          ...(after ? { after } : {}),
+        },
+        { user: true },
+      );
+      group = data.artists || {};
+      after = group.cursors?.after || null;
+      if (!after && current < page) break;
+    }
+    const response = {
+      artists: (group?.items || []).map(mapArtist).filter(Boolean),
+      tracks: [],
+    };
+    if (group?.next) response.nextPage = page + 1;
+    return response;
+  }
+
+  async getAlbum(remoteId) {
+    const id = requiredId(remoteId, "álbum");
+    const album = await this.api(`albums/${id}`, {}, { preferUser: true });
+    const tracks = [];
+    let offset = 0;
+    let incomplete = false;
+    for (let page = 0; page < 10 && tracks.length < 1000; page += 1) {
+      const data = await this.api(
+        `albums/${id}/tracks`,
+        { limit: 50, offset },
+        { preferUser: true },
+      );
+      const rows = Array.isArray(data.items) ? data.items : [];
+      tracks.push(...rows.map((track) => mapTrack(track)).filter(Boolean));
+      offset += rows.length;
+      if (rows.length === 0 || offset >= Number(data.total || offset)) break;
+      if (page + 1 >= 10) incomplete = true;
+    }
+    return { album: mapAlbum(album), tracks, incomplete };
+  }
+
+  async getPlaylist(remoteId) {
+    const id = requiredId(remoteId, "lista");
+    const playlist = await this.api(`playlists/${id}`, {}, { preferUser: true });
+    const tracks = [];
+    let offset = 0;
+    let incomplete = false;
+    for (let page = 0; page < 20 && tracks.length < 2000; page += 1) {
+      const data = await this.api(
+        `playlists/${id}/tracks`,
+        { limit: 100, offset },
+        { preferUser: true },
+      );
+      const rows = Array.isArray(data.items) ? data.items : [];
+      tracks.push(...rows.map((item) => mapTrack(item?.track)).filter(Boolean));
+      offset += rows.length;
+      if (rows.length === 0 || offset >= Number(data.total || offset)) break;
+      if (page + 1 >= 20) incomplete = true;
+    }
+    return { playlist: mapPlaylist(playlist), tracks, incomplete };
+  }
+
+  async getArtist(remoteId) {
+    const id = requiredId(remoteId, "artista");
+    const market = this.env.SPOTIFY_MARKET?.trim() || "US";
+    const [artistResult, topResult, albumsResult] = await Promise.allSettled([
+      this.api(`artists/${id}`, {}, { preferUser: true }),
+      this.api(`artists/${id}/top-tracks`, { market }, { preferUser: true }),
+      this.api(`artists/${id}/albums`, { market, limit: 50 }, { preferUser: true }),
+    ]);
+    if (artistResult.status === "rejected") throw artistResult.reason;
+    return {
+      artist: mapArtist(artistResult.value),
+      tracks:
+        topResult.status === "fulfilled"
+          ? (topResult.value.tracks || []).map(mapTrack).filter(Boolean)
+          : [],
+      albums:
+        albumsResult.status === "fulfilled"
+          ? (albumsResult.value.items || []).map(mapAlbum).filter(Boolean)
+          : [],
+      playlists: [],
+      similarArtists: [],
+      radioId: null,
+    };
   }
 }
