@@ -1,7 +1,7 @@
 {
   "id": "spotify",
   "name": "Spotify (comunitario)",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "apiVersion": 1,
   "runtime": "http",
   "endpoint": "http://127.0.0.1:7400",
@@ -43,8 +43,8 @@
   "service": {
     "artifacts": [
       {
-        "url": "https://github.com/dbqp01/ciacco-spotify/releases/download/v0.1.0/ciacco-spotify.exe",
-        "sha256": "9069d9b0b5083fbd37eb1761d2cf1be838f44938d50d53012c5bffc808bc5cef",
+        "url": "https://github.com/dbqp01/ciacco-spotify/releases/download/v0.1.1/ciacco-spotify.exe",
+        "sha256": "2e47e6f5bdfc6a5fb0796d0afce42d10919e362f23c91a9648656a0b34938e61",
         "file": "ciacco-spotify.exe"
       },
       {

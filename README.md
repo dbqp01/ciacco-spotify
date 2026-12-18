@@ -5,7 +5,7 @@ La prioridad de esta versión es importar la biblioteca del usuario y reproducir
 canciones completas con una cuenta Free, sin previews y sin pedir cookies
 manualmente.
 
-## Qué funciona en 0.1.0
+## Qué funciona en 0.1.1
 
 - Catálogo y búsqueda mediante Spotify Web API.
 - OAuth PKCE con una app propia de Spotify for Developers. El usuario inicia
@@ -32,7 +32,7 @@ manualmente.
 | Buscar catálogo | No necesariamente | — | Web API con Client ID + Client Secret, o sesión conectada |
 | Importar Me gusta, playlists y artistas | Sí | Free o Premium | Metadatos de Spotify; OAuth PKCE sin cookies manuales |
 | Reproducir completo en modo Free | Sí para la sesión, o credenciales de app para catálogo anónimo | Free o Premium | Coincidencia en YouTube Music; Opus/AAC completo, no lossless |
-| FLAC nativo de Spotify | Sí | Premium | Pendiente: librespot todavía no forma parte de 0.1.0 |
+| FLAC nativo de Spotify | Sí | Premium | Pendiente: librespot todavía no forma parte de 0.1.1 |
 
 No se usa la API de previews. `lossless` queda en `false` porque el modo Free
 no entrega el audio nativo de Spotify. El modo Premium nativo se añadirá como
