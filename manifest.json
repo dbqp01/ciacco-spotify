@@ -1,19 +1,27 @@
 {
   "id": "spotify",
   "name": "Spotify (comunitario)",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "apiVersion": 1,
   "runtime": "http",
   "endpoint": "http://127.0.0.1:7400",
   "capabilities": [
     "health",
     "search",
+    "stream",
+    "download",
     "import_playlists",
     "import_likes",
     "import_subscriptions",
     "auth"
   ],
   "lossless": false,
+  "accountRequirements": {
+    "catalog": "Sin cuenta con Client ID + Client Secret, o cuenta Spotify Free/Premium conectada",
+    "audio": "Cuenta Spotify Free o Premium con Client ID de una app propia; el audio completo es una coincidencia en YouTube Music",
+    "lossless": "No en el modo Free; el audio nativo de Spotify requiere Premium y el motor librespot",
+    "import": "Cuenta Spotify Free o Premium; OAuth PKCE sin cookies manuales"
+  },
   "allowedDomains": [
     "api.spotify.com",
     "accounts.spotify.com"
@@ -28,16 +36,26 @@
       "secret": false
     }
   ],
-  "description": "Iteración comunitaria de Spotify. Importa Me gusta, playlists, álbumes y artistas seguidos con OAuth PKCE desde una cuenta Free o Premium, sin cookies manuales. El audio completo añadirá dos modos: Free mediante coincidencia etiquetada en YouTube o Premium nativo con librespot.",
+  "description": "Conector comunitario no oficial. Importa Me gusta, playlists y artistas seguidos con OAuth PKCE desde una cuenta Spotify Free o Premium, sin cookies manuales. En modo Free reproduce canciones completas mediante una coincidencia estricta en YouTube Music, etiquetada como audio alterno y sin previews de 30 s. El audio nativo FLAC de Spotify Premium con librespot queda fuera de esta versión.",
   "author": "Comunidad de Ciacco",
   "license": "MIT",
   "accentColor": "#1DB954",
   "service": {
     "artifacts": [
       {
-        "url": "https://github.com/dbqp01/ciacco-spotify/releases/download/v0.0.1/ciacco-spotify.exe",
-        "sha256": "45348a3b8d965de587f8915acf82bd300f9babec6e756973f8c7c4e52d8904fc",
+        "url": "https://github.com/dbqp01/ciacco-spotify/releases/download/v0.1.0/ciacco-spotify.exe",
+        "sha256": "9069d9b0b5083fbd37eb1761d2cf1be838f44938d50d53012c5bffc808bc5cef",
         "file": "ciacco-spotify.exe"
+      },
+      {
+        "url": "https://github.com/dbqp01/ciacco-ytm-bridge/releases/download/v0.5.3/ciacco-ytm-bridge.exe",
+        "sha256": "d3369d9f6234f49a2176ce034bf18d808352b8ead2960230c54e9403b6708fe4",
+        "file": "ciacco-ytm-bridge.exe"
+      },
+      {
+        "url": "https://github.com/dbqp01/ciacco-ytm-bridge/releases/download/v0.5.3/yt-dlp.exe",
+        "sha256": "4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6",
+        "file": "yt-dlp.exe"
       }
     ],
     "executable": "ciacco-spotify.exe",

@@ -1,129 +1,91 @@
 # Spotify para Ciacco
 
-Repositorio externo de iteración. La prioridad es importar la biblioteca del
-usuario (Me gusta, playlists, álbumes y artistas seguidos) con Spotify Web API;
-el audio completo tiene dos modos separados (Free compatible y Premium nativo).
+Sidecar HTTP comunitario para Ciacco. No es una integración oficial de Spotify.
+La prioridad de esta versión es importar la biblioteca del usuario y reproducir
+canciones completas con una cuenta Free, sin previews y sin pedir cookies
+manualmente.
 
-## Estado de la primera iteración
+## Qué funciona en 0.1.0
 
-- Node 22+, sin dependencias de ejecución.
-- `GET /v1/health`, `GET /v1/search` y OAuth PKCE con callback loopback para
-  importar Me gusta, playlists y artistas seguidos. El catálogo anónimo usa
-  client credentials; la cuenta Free puede autorizar la importación.
-- No guarda URLs de audio ni usa previews.
-- La UI puede instalar este plugin como HTTP local; el campo de audio todavía
-  devuelve `501 not_implemented` hasta integrar el motor.
+- Catálogo y búsqueda mediante Spotify Web API.
+- OAuth PKCE con una app propia de Spotify for Developers. El usuario inicia
+  sesión en una ventana temporal del navegador; el callback es
+  `http://127.0.0.1:8888/callback`.
+- Importación de Me gusta, playlists y artistas seguidos con cuentas Spotify
+  Free o Premium. Los álbumes también se pueden abrir y listar.
+- Audio completo en modo Free: busca una coincidencia estricta por título,
+  artista y duración en YouTube Music, comprueba que no sea otra versión y
+  devuelve un proxy local `Range`/`206`. El cliente muestra que el audio es una
+  coincidencia de YouTube Music, no un FLAC nativo de Spotify.
+- El catálogo de Spotify instala tres artefactos verificados: el sidecar de
+  Spotify, `ciacco-ytm-bridge.exe` y `yt-dlp.exe`. Spotify reutiliza el bridge
+  de YouTube Music que ya esté ejecutándose o arranca una instancia privada en
+  un puerto libre. No hay que configurar otra URL ni copiar cookies.
+- Si la coincidencia no es segura, se devuelve `not_available`; nunca se
+  reproduce una pista distinta ni una preview de 30 segundos como canción
+  completa.
 
-Para arrancarlo:
+## Cuenta y calidad
+
+| Función | Cuenta necesaria | Plan | Audio |
+|---|---|---|---|
+| Buscar catálogo | No necesariamente | — | Web API con Client ID + Client Secret, o sesión conectada |
+| Importar Me gusta, playlists y artistas | Sí | Free o Premium | Metadatos de Spotify; OAuth PKCE sin cookies manuales |
+| Reproducir completo en modo Free | Sí para la sesión, o credenciales de app para catálogo anónimo | Free o Premium | Coincidencia en YouTube Music; Opus/AAC completo, no lossless |
+| FLAC nativo de Spotify | Sí | Premium | Pendiente: librespot todavía no forma parte de 0.1.0 |
+
+No se usa la API de previews. `lossless` queda en `false` porque el modo Free
+no entrega el audio nativo de Spotify. El modo Premium nativo se añadirá como
+motor separado para no presentar una coincidencia de YouTube como FLAC de
+Spotify.
+
+## Configuración
+
+La app se registra gratis en Spotify for Developers. Para importar biblioteca
+basta el Client ID; para búsqueda anónima sin sesión se necesita también el
+Client Secret. El callback debe estar registrado como
+`http://127.0.0.1:8888/callback`.
 
 ```powershell
 $env:SPOTIFY_CLIENT_ID = "..."
-$env:SPOTIFY_CLIENT_SECRET = "..." # opcional si sólo vas a usar OAuth/importación
+$env:SPOTIFY_CLIENT_SECRET = "..." # opcional si se conecta una cuenta
 npm start
 ```
 
-También puedes pegar el Client ID en **Configurar → Client ID de tu app de
-Spotify for Developers** y pulsar **Conectar cuenta**; la importación usa OAuth
-PKCE y no necesita Client Secret. Para búsqueda anónima sin cuenta sí se
-necesita Client Secret o una sesión OAuth válida. El callback debe estar
-registrado en la app de Spotify como `http://127.0.0.1:8888/callback`.
+El Client ID también se puede guardar en **Configurar → Client ID de tu app**.
+Los secretos se leen del entorno o de la configuración privada del sidecar y no
+se escriben en Git.
 
-La aplicación se registra gratis en Spotify for Developers; las credenciales
-se leen del entorno y no se escriben en el repo.
+Para usar un bridge de YouTube Music ya iniciado pueden definirse
+`SPOTIFY_YTM_URL` y `SPOTIFY_YTM_TOKEN`. En la instalación normal desde el
+catálogo no hace falta: Spotify localiza el sidecar hermano o arranca el
+ejecutable incluido.
 
-## Cuenta gratuita y Premium
-
-Spotify Web API permite leer catálogo y, con OAuth PKCE, la biblioteca de una
-cuenta Free o Premium. La importación de Me gusta, playlists, álbumes y artistas
-seguidos no necesita Premium; sólo necesita que el usuario autorice la app de
-Spotify for Developers. Esa será la primera función de cuenta del repo.
-
-Para **audio nativo de Spotify**, librespot sólo admite Premium. Spotify Free no
-expone una API abierta de streaming completo: su reproductor web usa DRM y
-anuncios/shuffle. Por eso habrá dos modos explícitos:
-
-| Modo | Cuenta | Fuente del audio | Uso |
-|---|---|---|---|
-| `free` | Spotify Free o Premium | Coincidencia en YouTube/YouTube Music, etiquetada como tal | Reproducir la duración completa sin anuncios de Spotify; no es audio nativo de Spotify |
-| `premium` | Spotify Premium | librespot | Audio nativo de Spotify, con el límite actual de claves explicado abajo |
-
-En ningún modo se devuelve una preview de 30 s como si fuera una pista completa.
-Si `free` no encuentra una coincidencia razonable, debe fallar o pedir confirmar
-la coincidencia; no debe inventar que es la misma grabación.
-
-## Decisión para audio nativo
-
-Spotify no entrega audio por la Web API. La vía estándar abierta es
-[librespot](https://github.com/librespot-org/librespot), que habla el protocolo
-de Spotify y descarga/descifra el audio en un proceso externo. Es un proyecto
-MIT, pero hay dos restricciones importantes:
-
-1. **librespot sólo funciona con Spotify Premium**; no pretende soportar cuentas
-   gratuitas, anuncios ni saltos limitados. Para Free se usará el modo `free`
-   con una fuente alterna coincidente, nunca presentada como FLAC de Spotify.
-2. En 2026 librespot advierte que Spotify cambió la entrega de claves de audio y
-   algunas cuentas creadas después de un corte pueden fallar con
-   `audio key error 0 1`, sin workaround conocido todavía.
-
-Por eso la integración se hará como sidecar/motor externo y no dentro de
-`ciacco-core`:
+## Arquitectura
 
 ```text
-Ciacco -> /v1/* adaptador Spotify -> librespot (Premium) -> audio
-                                  \-> Spotify Web API (catálogo/OAuth)
+Ciacco -> /v1/* Spotify sidecar -> Spotify Web API (catálogo/biblioteca)
+                              \-> YouTube Music bridge (audio completo Free)
 ```
 
-La búsqueda y la biblioteca podrán avanzar aunque el motor de audio tenga un
-bloqueo temporal. No se usará un preview de 30 s como si fuera una canción
-completa.
+El emparejamiento y el arranque del bridge viven en
+`@ciacco/provider-kit`, compartidos con el conector de Apple Music. El motor no
+guarda URLs firmadas en la biblioteca; resuelve cada pista al reproducir.
 
-## Proyectos que ya mantienen la parte frágil
+## Pruebas
 
-- [devgianlu/go-librespot](https://github.com/devgianlu/go-librespot) (GPL-3.0,
-  activo): implementación en Go con API REST/WebSocket, auth por
-  `device_auth`/código, backend `pipe` y reintentos cuando Spotify rechaza
-  claves de audio. Es mejor candidato para un sidecar que invocar el CLI de
-  librespot directamente, aunque sigue exigiendo Premium.
-- [Lelonio/Square](https://github.com/Lelonio/Square) (GPL-3.0, activo): cliente
-  Android que mantiene dos motores, librespot y Spotify Web Playback SDK. El
-  segundo sirve para cuentas Premium a las que Spotify les rechaza las claves
-  de audio y usa una app de desarrollador propia. Es la prueba de que el
-  problema tiene un camino oficial de respaldo, pero no es un motor para
-  cuentas Free ni existe todavía como sidecar HTTP directo.
-- [Spotube](https://github.com/KRTirtho/spotube) y
-  [spotDL](https://github.com/spotDL/spotify-downloader): usan metadatos de
-  Spotify y audio de YouTube/YouTube Music. Funcionan con cuentas Free, pero
-  deben etiquetar que el audio no viene de Spotify.
+```powershell
+npm run check
+npm test
+bun build src/server.mjs --compile --outfile dist/ciacco-spotify.exe
+```
 
-No hay un repo activo que ofrezca audio nativo de Spotify con cuentas Free:
-los clientes librespot son Premium-only y Spotify Web Playback SDK también
-requiere Premium. Para Free, el modo `free` con YouTube/YouTube Music es la
-solución mantenible; el modo `premium` puede apoyarse en go-librespot y, si
-Spotify rechaza la clave, informar o delegar al fallback Web Playback SDK en
-lugar de volver a una preview.
-
-## Plan de iteraciones
-
-1. Catálogo Web API, health y pruebas de contrato.
-2. OAuth PKCE con navegador del sistema, sin cookies manuales, e importación de
-   Me gusta, playlists, álbumes y artistas seguidos. Debe funcionar con cuenta
-   Free.
-3. Probe de librespot en un proceso aislado: versión, login Premium, prueba de
-   clave de audio y detección de `audio key error 0 1`.
-4. Modo `free`: búsqueda/coincidencia en YouTube o YouTube Music, proxy local
-   con `Range`/`206`, caché y etiqueta de procedencia.
-5. Modo `premium`: proxy de audio nativo con librespot y descarga completa.
-6. Pruebas reales con Free y Premium; documentar exactamente qué nivel de
-   cuenta funciona y cuál no.
-
-## Alternativa
-
-`spotDL`/`spotube` pueden descargar una coincidencia desde YouTube usando sólo
-metadatos de Spotify. No son audio nativo de Spotify: si se usan, el plugin
-debe etiquetar la fuente real y no presentarlos como FLAC de Spotify. Esa vía
-queda como respaldo, no como implementación principal.
+Las pruebas cubren el contrato HTTP, la coincidencia estricta, el rechazo de
+versiones y duraciones incompatibles, el proxy de resolución y el reuso de una
+coincidencia ya verificada. La reproducción real con una cuenta y la clave de
+audio Premium de librespot requieren credenciales del usuario.
 
 ## Licencia
 
-MIT. No es una integración oficial de Spotify; las credenciales de la app y la
-cuenta pertenecen al usuario.
+MIT. El bridge de YouTube Music se distribuye como proceso separado bajo
+GPL-3.0-or-later desde su propio repositorio.

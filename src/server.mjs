@@ -10,6 +10,8 @@ import {
   sendError,
   sendJson,
   tokensMatch,
+  ManagedYoutubeBridge,
+  YoutubeError,
 } from "@ciacco/provider-kit";
 import {
   authorizationBrowser,
@@ -36,6 +38,13 @@ export function createPluginServer(options = {}) {
   const client =
     options.client ||
     new SpotifyClient({ fetch: options.fetch, env, dataDir: directory });
+  const youtube =
+    options.youtube ||
+    new ManagedYoutubeBridge({
+      dataDir: directory,
+      env,
+      client: undefined,
+    });
   const expectedHost = new URL(origin).host;
   let browserAuth = null;
 
@@ -98,7 +107,7 @@ export function createPluginServer(options = {}) {
     };
   }
 
-  return createHttpServer(async (request, response) => {
+  const server = createHttpServer(async (request, response) => {
     try {
       if (request.headers.host !== expectedHost) {
         sendError(response, 403, "invalid_host", "Host no permitido");
@@ -199,16 +208,33 @@ export function createPluginServer(options = {}) {
         sendJson(response, 200, await client.getArtist(parts[2]));
         return;
       }
-      sendError(response, 501, "not_implemented", "Spotify audio se añadirá con el motor librespot/Premium.");
+      if (url.pathname === "/v1/streams/resolve") {
+        if (method !== "POST") return methodNotAllowed(response, "POST");
+        const body = await readJsonBody(request);
+        const remoteId = String(body?.remoteId || "").trim();
+        const quality = body?.quality == null ? null : String(body.quality);
+        if (!remoteId) {
+          sendError(response, 400, "invalid_argument", "Falta remoteId de la pista Spotify.");
+          return;
+        }
+        const track = await client.getTrack(remoteId);
+        sendJson(response, 200, await youtube.resolveTrack(track, quality));
+        return;
+      }
+      sendError(response, 501, "not_implemented", "Operación no disponible en Spotify.");
     } catch (error) {
       if (response.headersSent) return response.destroy();
-      if (error instanceof SpotifyError) {
+      if (error instanceof SpotifyError || error instanceof YoutubeError) {
         sendError(response, error.status, error.code, error.message);
       } else {
         sendError(response, 500, "internal_error", "No se pudo completar la operación en Spotify");
       }
     }
   });
+  server.on("close", () => {
+    Promise.resolve(youtube.close?.()).catch(() => {});
+  });
+  return server;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

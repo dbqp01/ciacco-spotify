@@ -361,6 +361,20 @@ export class SpotifyClient {
     return { album: mapAlbum(album), tracks, incomplete };
   }
 
+  async getTrack(remoteId) {
+    const id = requiredId(remoteId, "pista");
+    const track = await this.api(
+      `tracks/${id}`,
+      { market: this.env.SPOTIFY_MARKET?.trim() || "US" },
+      { preferUser: true },
+    );
+    const mapped = mapTrack(track);
+    if (!mapped) {
+      throw new SpotifyError(404, "not_available", "Spotify no devolvió una pista válida.");
+    }
+    return mapped;
+  }
+
   async getPlaylist(remoteId) {
     const id = requiredId(remoteId, "lista");
     const playlist = await this.api(`playlists/${id}`, {}, { preferUser: true });
